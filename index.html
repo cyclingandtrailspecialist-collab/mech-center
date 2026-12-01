@@ -6,6 +6,24 @@
     <title>Dashboard | Emcar Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+        import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+        const app = initializeApp({
+            apiKey: "AIzaSyByrc6HeltR4yn-js9FZJUn6U3F9R8aKfE",
+            authDomain: "emcar-planning-console.firebaseapp.com",
+            projectId: "emcar-planning-console",
+            storageBucket: "emcar-planning-console.firebasestorage.app",
+            messagingSenderId: "486766039417",
+            appId: "1:486766039417:web:54cfbc4e53c418f8b9dfa8"
+        });
+        const db = getFirestore(app);
+        window._db = db;
+        window._col = (n) => collection(db, n);
+        window._getDocs = getDocs;
+        document.dispatchEvent(new Event('firebaseReady'));
+    </script>
 
     <!-- PWA -->
     <link rel="manifest" href="manifest.json">
@@ -121,13 +139,73 @@
             </div>
         </div>
 
+        <!-- ROW 3 — Statuts des tâches -->
+        <div class="stats-card p-6 md:p-7 rounded-3xl border-2 border-slate-800 shadow-2xl text-left mb-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
+                <div>
+                    <h3 class="text-xl font-black italic text-blue-400 uppercase leading-none">STATUT DES TÂCHES</h3>
+                    <p id="sync-status" class="text-[10px] text-slate-500 font-bold not-italic normal-case mt-1">Chargement…</p>
+                </div>
+                <div class="flex gap-2">
+                    <button id="pWeek"  onclick="setPeriod('week')"  class="px-4 py-2 rounded-xl text-[10px] font-black tracking-widest uppercase bg-[#004a99] text-white transition-all">Semaine</button>
+                    <button id="pMonth" onclick="setPeriod('month')" class="px-4 py-2 rounded-xl text-[10px] font-black tracking-widest uppercase bg-slate-700 text-slate-300 transition-all">Mois</button>
+                    <button onclick="loadStats()" title="Actualiser" class="px-3 py-2 rounded-xl text-sm bg-slate-700 hover:bg-slate-600 transition-all not-italic">🔄</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 font-black">
+                <div class="bg-slate-800/40 p-4 md:p-5 rounded-2xl border-l-4 border-amber-400">
+                    <p class="text-[10px] text-slate-400 mb-1">À FAIRE</p>
+                    <p id="st-todo" class="text-5xl font-black italic text-amber-400">0</p>
+                    <p class="text-[10px] text-slate-500 font-bold not-italic normal-case mt-1">Pas encore commencées</p>
+                </div>
+                <div class="bg-slate-800/40 p-4 md:p-5 rounded-2xl border-l-4 border-blue-500">
+                    <p class="text-[10px] text-slate-400 mb-1">EN COURS</p>
+                    <p id="st-doing" class="text-5xl font-black italic text-blue-400">0</p>
+                    <p class="text-[10px] text-slate-500 font-bold not-italic normal-case mt-1">Diagnostic, devis, pièces inclus</p>
+                </div>
+                <div class="bg-slate-800/40 p-4 md:p-5 rounded-2xl border-l-4 border-emerald-500">
+                    <p class="text-[10px] text-slate-400 mb-1">TERMINÉ</p>
+                    <p id="st-done" class="text-5xl font-black italic text-emerald-400">0</p>
+                    <p class="text-[10px] text-slate-500 font-bold not-italic normal-case mt-1">Sur la période</p>
+                </div>
+                <div class="bg-slate-800/40 p-4 md:p-5 rounded-2xl border-l-4 border-red-500">
+                    <p class="text-[10px] text-slate-400 mb-1">EN RETARD</p>
+                    <p id="st-late" class="text-5xl font-black italic text-red-400">0</p>
+                    <p id="st-late-sub" class="text-[10px] text-slate-500 font-bold not-italic normal-case mt-1">Date dépassée, non terminées</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ROW 4 — Graphiques -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+            <div class="lg:col-span-2 stats-card p-6 md:p-7 rounded-3xl border-2 border-slate-800 shadow-2xl text-left">
+                <h3 class="text-xl font-black italic text-blue-400 uppercase leading-none mb-4">TÂCHES PAR JOUR</h3>
+                <div class="relative h-56"><canvas id="chartDays"></canvas></div>
+            </div>
+            <div class="stats-card p-6 md:p-7 rounded-3xl border-2 border-slate-800 shadow-2xl text-left">
+                <h3 class="text-xl font-black italic text-blue-400 uppercase leading-none mb-4">RÉPARTITION</h3>
+                <div class="relative h-56"><canvas id="chartStatus"></canvas></div>
+            </div>
+        </div>
+
+        <!-- ROW 5 — Tendance + retards -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+            <div class="lg:col-span-2 stats-card p-6 md:p-7 rounded-3xl border-2 border-slate-800 shadow-2xl text-left">
+                <h3 class="text-xl font-black italic text-blue-400 uppercase leading-none mb-4">ÉVOLUTION — 6 DERNIÈRES SEMAINES</h3>
+                <div class="relative h-56"><canvas id="chartTrend"></canvas></div>
+            </div>
+            <div class="stats-card p-6 md:p-7 rounded-3xl border-2 border-slate-800 shadow-2xl text-left">
+                <h3 class="text-xl font-black italic text-red-400 uppercase leading-none mb-4">EN RETARD <span id="late-count" class="text-slate-500">(0)</span></h3>
+                <div id="late-list" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+            </div>
+        </div>
+
         <button onclick="logout()" class="text-slate-500 text-[10px] tracking-[0.3em] font-bold uppercase italic hover:text-red-500">
             DÉCONNEXION / SESSION : <span id="currentUser" class="text-blue-500"></span>
         </button>
     </div>
 
     <script>
-        const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbzrpGb7CVA4SFYGw2iGEQaacD1DWueysMg7Tgjm15g_bPY6J-Zh_pFA8Vha3aFi7a-F/exec";
         const CREDENTIALS = { "xavier": "emcar2026", "admin": "emcar2026" };
         const RDV_FORM_URL = "https://nutripace.github.io/mech-center/rdv-form.html";
 
@@ -144,6 +222,7 @@
             document.getElementById('loginSection').style.display = 'none';
             document.getElementById('dashSection').style.display  = 'block';
             document.getElementById('currentUser').innerText = user;
+            dashShown = true;
             loadStats();
             generateQR();
         }
@@ -184,33 +263,197 @@
             });
         }
 
-        // ---- STATS ----
-        async function loadStats() {
-            try {
-                const res   = await fetch(SCRIPT_URL + "?getTasks=true");
-                const tasks = await res.json();
-                const now   = new Date();
-                let s = {d:0,w:0,m:0}, m = {d:0,w:0,m:0};
-                tasks.forEach(t => {
-                    const tDate = new Date(t.date);
-                    if (isNaN(tDate)) return;
-                    const isDay   = tDate.toDateString() === now.toDateString();
-                    const isMonth = tDate.getMonth() === now.getMonth() && tDate.getFullYear() === now.getFullYear();
-                    const diffDays = Math.ceil(Math.abs(now - tDate) / (1000*60*60*24));
-                    if (t.type === "Servicing") { if(isDay) s.d++; if(diffDays<=7) s.w++; if(isMonth) s.m++; }
-                    else if (t.type === "Montage") { if(isDay) m.d++; if(diffDays<=7) m.w++; if(isMonth) m.m++; }
-                });
-                document.getElementById('day-total').innerText   = s.d + m.d;
-                document.getElementById('day-serv').innerText    = s.d;
-                document.getElementById('day-mont').innerText    = m.d;
-                document.getElementById('week-total').innerText  = s.w + m.w;
-                document.getElementById('week-serv').innerText   = s.w;
-                document.getElementById('week-mont').innerText   = m.w;
-                document.getElementById('month-total').innerText = s.m + m.m;
-                document.getElementById('month-serv').innerText  = s.m;
-                document.getElementById('month-mont').innerText  = m.m;
-            } catch(e) {}
+        // ---- STATS (Firebase) ----
+        let fbReady = !!window._db, dashShown = false, allTasks = [], period = 'week', charts = {};
+
+        document.addEventListener('firebaseReady', () => { fbReady = true; if (dashShown) loadStats(); });
+
+        function esc(v) {
+            return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
         }
+        const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+        function parseLocal(v) {
+            if (!v) return null;
+            if (typeof v === 'string') {
+                const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+                if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+            }
+            if (v && typeof v.toDate === 'function') v = v.toDate();
+            const d = new Date(v);
+            return isNaN(d) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        }
+        function startOfWeek(d) {
+            const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+            x.setDate(x.getDate() + (x.getDay() === 0 ? -6 : 1 - x.getDay()));
+            return x;
+        }
+        function isoDay(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+
+        // done = terminé · late = date dépassée et non terminé · todo = "A faire" · doing = tout le reste
+        function category(t, today) {
+            const st = norm(t.status);
+            if (st === 'termine') return 'done';
+            const d = parseLocal(t.date);
+            if (d && d < today) return 'late';
+            if (st === 'a faire' || st === '') return 'todo';
+            return 'doing';
+        }
+
+        async function loadStats() {
+            const el = document.getElementById('sync-status');
+            if (!(fbReady || window._db)) { el.textContent = 'Connexion à Firebase…'; return; }
+            try {
+                const snap = await window._getDocs(window._col('tasks'));
+                allTasks = [];
+                snap.forEach(d => allTasks.push({ id: d.id, ...d.data() }));
+                renderStats();
+                el.textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}) + ' · ' + allTasks.length + ' tâches';
+                el.className = 'text-[10px] text-slate-500 font-bold not-italic normal-case mt-1';
+            } catch (e) {
+                console.error('Stats Firebase:', e);
+                el.textContent = 'Erreur de connexion Firebase : ' + (e.message || e);
+                el.className = 'text-[10px] text-red-400 font-bold not-italic normal-case mt-1';
+            }
+        }
+
+        function setPeriod(p) {
+            period = p;
+            document.getElementById('pWeek').className  = 'px-4 py-2 rounded-xl text-[10px] font-black tracking-widest uppercase transition-all ' + (p === 'week'  ? 'bg-[#004a99] text-white' : 'bg-slate-700 text-slate-300');
+            document.getElementById('pMonth').className = 'px-4 py-2 rounded-xl text-[10px] font-black tracking-widest uppercase transition-all ' + (p === 'month' ? 'bg-[#004a99] text-white' : 'bg-slate-700 text-slate-300');
+            renderStats();
+        }
+
+        function renderStats() {
+            const now   = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const wkStart = startOfWeek(today);
+            const wkEnd   = new Date(wkStart); wkEnd.setDate(wkStart.getDate() + 6);
+            const moStart = new Date(today.getFullYear(), today.getMonth(), 1);
+            const moEnd   = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+
+            // Compteurs Aujourd'hui / Semaine / Mois (volume planifié, Servicing vs Montage)
+            const c = { d:{S:0,M:0}, w:{S:0,M:0}, m:{S:0,M:0} };
+            allTasks.forEach(t => {
+                const d = parseLocal(t.date); if (!d) return;
+                const k = t.type === 'Montage' ? 'M' : (t.type === 'Servicing' ? 'S' : null); if (!k) return;
+                if (d.getTime() === today.getTime()) c.d[k]++;
+                if (d >= wkStart && d <= wkEnd)      c.w[k]++;
+                if (d >= moStart && d <= moEnd)      c.m[k]++;
+            });
+            [['day','d'],['week','w'],['month','m']].forEach(([id,k]) => {
+                document.getElementById(id + '-total').innerText = c[k].S + c[k].M;
+                document.getElementById(id + '-serv').innerText  = c[k].S;
+                document.getElementById(id + '-mont').innerText  = c[k].M;
+            });
+
+            // Statuts sur la période choisie
+            const from = period === 'week' ? wkStart : moStart;
+            const to   = period === 'week' ? wkEnd   : moEnd;
+            const inPeriod = allTasks.filter(t => { const d = parseLocal(t.date); return d && d >= from && d <= to; });
+            const n = { todo:0, doing:0, done:0, late:0 };
+            inPeriod.forEach(t => n[category(t, today)]++);
+            document.getElementById('st-todo').innerText  = n.todo;
+            document.getElementById('st-doing').innerText = n.doing;
+            document.getElementById('st-done').innerText  = n.done;
+            document.getElementById('st-late').innerText  = n.late;
+            const lateTotal = allTasks.filter(t => category(t, today) === 'late').length;
+            document.getElementById('st-late-sub').innerText = 'Sur la période · ' + lateTotal + ' au total';
+
+            renderLateList(today);
+            try { renderCharts(inPeriod, from, to, n, today); } catch (e) { console.error('Graphiques:', e); }
+        }
+
+        function renderLateList(today) {
+            const late = allTasks.filter(t => category(t, today) === 'late')
+                .sort((a, b) => parseLocal(a.date) - parseLocal(b.date));
+            document.getElementById('late-count').innerText = '(' + late.length + ')';
+            const box = document.getElementById('late-list');
+            if (!late.length) {
+                box.innerHTML = '<p class="text-slate-500 text-xs font-bold not-italic normal-case py-6 text-center">Aucune tâche en retard 🎉</p>';
+                return;
+            }
+            box.innerHTML = late.slice(0, 8).map(t => {
+                const d = parseLocal(t.date);
+                const days = Math.round((today - d) / 86400000);
+                const label = t.name || t.client || '—';
+                const what  = t.details || t.model || t.servType || '';
+                return '<div onclick="goTo(\'planning.html\')" class="cursor-pointer bg-slate-800/50 hover:bg-slate-800 rounded-xl px-3 py-2 flex justify-between items-center gap-3 transition-all">' +
+                    '<div class="min-w-0"><p class="text-sm font-black italic uppercase truncate">' + esc(label) + '</p>' +
+                    '<p class="text-[10px] text-slate-400 font-bold not-italic normal-case truncate">' + esc(what) + ' · ' + esc(t.status || '') + '</p></div>' +
+                    '<span class="text-[10px] font-black text-red-400 not-italic whitespace-nowrap">' + days + ' j</span></div>';
+            }).join('') + (late.length > 8 ? '<p class="text-[10px] text-slate-500 font-bold not-italic text-center pt-1">+ ' + (late.length - 8) + ' autres</p>' : '');
+        }
+
+        function makeChart(id, config) {
+            if (charts[id]) charts[id].destroy();
+            charts[id] = new Chart(document.getElementById(id), config);
+        }
+
+        function renderCharts(inPeriod, from, to, n, today) {
+            if (typeof Chart === 'undefined') return;
+            Chart.defaults.color = '#94a3b8';
+            Chart.defaults.font.family = "'Barlow Condensed', sans-serif";
+            Chart.defaults.font.weight = '700';
+            const grid = { color: 'rgba(148,163,184,0.12)' };
+
+            // 1) Tâches par jour (Servicing vs Montage)
+            const labels = [], serv = [], mont = [];
+            for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+                const key = isoDay(d);
+                labels.push(period === 'week' ? d.toLocaleDateString('fr-FR', {weekday:'short', day:'2-digit'}) : String(d.getDate()));
+                const day = inPeriod.filter(t => { const x = parseLocal(t.date); return x && isoDay(x) === key; });
+                serv.push(day.filter(t => t.type === 'Servicing').length);
+                mont.push(day.filter(t => t.type === 'Montage').length);
+            }
+            makeChart('chartDays', {
+                type: 'bar',
+                data: { labels, datasets: [
+                    { label: 'Servicing', data: serv, backgroundColor: '#3b82f6', borderRadius: 6 },
+                    { label: 'Montage',   data: mont, backgroundColor: '#e67e22', borderRadius: 6 }
+                ]},
+                options: { responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { position: 'top', labels: { boxWidth: 12 } } },
+                    scales: { x: { stacked: true, grid: { display: false } },
+                              y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 }, grid } } }
+            });
+
+            // 2) Répartition par statut
+            makeChart('chartStatus', {
+                type: 'doughnut',
+                data: { labels: ['À faire', 'En cours', 'Terminé', 'En retard'],
+                        datasets: [{ data: [n.todo, n.doing, n.done, n.late],
+                                     backgroundColor: ['#fbbf24', '#3b82f6', '#10b981', '#ef4444'],
+                                     borderColor: '#0f172a', borderWidth: 3 }] },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '62%',
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } } }
+            });
+
+            // 3) Évolution sur 6 semaines
+            const wk0 = startOfWeek(today), tl = [], planned = [], finished = [];
+            for (let i = 5; i >= 0; i--) {
+                const a = new Date(wk0); a.setDate(a.getDate() - 7 * i);
+                const b = new Date(a);   b.setDate(a.getDate() + 6);
+                tl.push(a.toLocaleDateString('fr-FR', {day:'2-digit', month:'short'}));
+                const wk = allTasks.filter(t => { const x = parseLocal(t.date); return x && x >= a && x <= b; });
+                planned.push(wk.length);
+                finished.push(wk.filter(t => norm(t.status) === 'termine').length);
+            }
+            makeChart('chartTrend', {
+                type: 'bar',
+                data: { labels: tl, datasets: [
+                    { label: 'Planifiées', data: planned,  backgroundColor: 'rgba(59,130,246,0.35)', borderColor: '#3b82f6', borderWidth: 2, borderRadius: 6 },
+                    { label: 'Terminées',  data: finished, type: 'line', borderColor: '#10b981', backgroundColor: '#10b981', tension: 0.3, pointRadius: 4 }
+                ]},
+                options: { responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { position: 'top', labels: { boxWidth: 12 } } },
+                    scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { stepSize: 1 }, grid } } }
+            });
+        }
+
+        // Rafraîchissement automatique (toutes les 60 s, et au retour sur l'application)
+        setInterval(() => { if (dashShown && !document.hidden) loadStats(); }, 60000);
+        document.addEventListener('visibilitychange', () => { if (dashShown && !document.hidden) loadStats(); });
 
         if (localStorage.getItem('emcar_auth')) showDashboard(localStorage.getItem('emcar_auth'));
 
