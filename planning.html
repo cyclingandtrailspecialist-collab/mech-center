@@ -126,6 +126,16 @@
                     <select id="f_status" class="w-full border-2 border-slate-100 p-3 rounded-xl font-black text-sm"></select>
                 </div>
                 <div class="col-span-2">
+                    <label class="text-slate-500 text-[9px] mb-1 block font-black uppercase tracking-widest">Priorité</label>
+                    <input type="hidden" id="f_priority" value="Moyenne">
+                    <div class="grid grid-cols-4 gap-2">
+                        <button type="button" data-p="Basse"   onclick="setPriority('Basse')"   class="prio-btn py-2.5 rounded-xl border-2 font-black text-[11px] uppercase transition-all">Basse</button>
+                        <button type="button" data-p="Moyenne" onclick="setPriority('Moyenne')" class="prio-btn py-2.5 rounded-xl border-2 font-black text-[11px] uppercase transition-all">Moyenne</button>
+                        <button type="button" data-p="Haute"   onclick="setPriority('Haute')"   class="prio-btn py-2.5 rounded-xl border-2 font-black text-[11px] uppercase transition-all">Haute</button>
+                        <button type="button" data-p="Urgent"  onclick="setPriority('Urgent')"  class="prio-btn py-2.5 rounded-xl border-2 font-black text-[11px] uppercase transition-all">Urgent</button>
+                    </div>
+                </div>
+                <div class="col-span-2">
                     <label class="text-slate-500 text-[9px] mb-1 block font-black uppercase tracking-widest">Notes Mécanos / Pièces</label>
                     <textarea id="f_comment" class="w-full border-2 border-slate-100 p-3 rounded-xl h-20 font-black text-sm bg-slate-50"></textarea>
                 </div>
@@ -207,6 +217,24 @@
             'Servicing': ["A faire","Diagnostic","En attente de Devis","Validation de Devis","En cours","Pieces Manquantes","Terminé"],
             'Montage':   ["A faire","En cours","Terminé"]
         };
+
+        // ---- PRIORITÉS ----
+        const PRIORITIES = {
+            'Basse':   { w:1, on:'bg-slate-500 border-slate-500 text-white', badge:'bg-slate-100 text-slate-500' },
+            'Moyenne': { w:2, on:'bg-sky-500 border-sky-500 text-white',     badge:'bg-sky-100 text-sky-700' },
+            'Haute':   { w:3, on:'bg-amber-500 border-amber-500 text-white', badge:'bg-amber-100 text-amber-700' },
+            'Urgent':  { w:4, on:'bg-red-600 border-red-600 text-white',     badge:'bg-red-100 text-red-600' }
+        };
+        const normPriority = p => PRIORITIES[p] ? p : 'Moyenne';   // anciennes fiches sans priorité = Moyenne
+        const prioW = t => PRIORITIES[normPriority(t.priority)].w;
+        function setPriority(p) {
+            p = normPriority(p);
+            document.getElementById('f_priority').value = p;
+            document.querySelectorAll('.prio-btn').forEach(b => {
+                b.className = 'prio-btn py-2.5 rounded-xl border-2 font-black text-[11px] uppercase transition-all ' +
+                    (b.dataset.p === p ? PRIORITIES[p].on : 'bg-slate-50 border-slate-100 text-slate-400');
+            });
+        }
 
         document.addEventListener('firebaseReady', () => { buildCalendar(); load(); });
 
@@ -294,19 +322,21 @@
         function renderCards() {
             document.querySelectorAll('[id^="col-"]').forEach(c => c.innerHTML='');
             const dailyLoad = {};
-            localData.forEach(t => {
+            [...localData].sort((a, b) => prioW(b) - prioW(a)).forEach(t => {
                 const taskDate = formatDateISO(t.date), col = document.getElementById('col-'+taskDate), done = isTermine(t.status);
                 if (col && !(weekOffset===0 && done)) {
+                    const prio = normPriority(t.priority);
                     const time = calculateTime(t);
                     if (!done) dailyLoad[taskDate] = (dailyLoad[taskDate]||0) + time;
                     const isFullDay = time===480, timeLabel = isFullDay?'FULL DAY':time+' MIN';
                     const timeColor = isFullDay?'text-purple-600':t.type==='Servicing'?'text-blue-600':'text-orange-600';
                     const card = document.createElement('div');
-                    card.className = 'bg-white p-5 rounded-2xl shadow-md border-l-[10px] cursor-pointer hover:-translate-y-1 transition-all '+(t.type==='Servicing'?'border-[#004a99]':'border-[#e67e22]')+(done?' opacity-50 grayscale':'');
+                    card.className = 'bg-white p-5 rounded-2xl shadow-md border-l-[10px] cursor-pointer hover:-translate-y-1 transition-all '+(t.type==='Servicing'?'border-[#004a99]':'border-[#e67e22]')+(done?' opacity-50 grayscale':'')+(prio==='Urgent'&&!done?' ring-2 ring-red-500':'');
                     card.onclick = () => editTask(t.id);
                     card.innerHTML =
                         '<div class="flex justify-between items-center mb-2">'+
-                            '<span class="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[8px] font-bold">'+(t.id||'').substring(0,8)+'</span>'+
+                            '<div class="flex items-center gap-1.5"><span class="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[8px] font-bold">'+(t.id||'').substring(0,8)+'</span>'+
+                            '<span class="'+PRIORITIES[prio].badge+' px-2 py-0.5 rounded-full text-[8px] font-black uppercase">'+prio+'</span></div>'+
                             '<span class="'+timeColor+' text-[8px] font-black tracking-widest">'+timeLabel+'</span>'+
                         '</div>'+
                         (t.details||t.model?'<p class="text-[11px] text-slate-900 font-black mb-1 leading-tight">'+(t.details||t.model)+'</p>':'')+
@@ -336,6 +366,7 @@
             document.getElementById('taskModal').classList.remove('hidden');
             document.getElementById('f_id').value = '';
             document.getElementById('f_fbid').value = '';
+            setPriority('Moyenne');
             document.getElementById('modalTitle').innerText = type==='Servicing'?'ORDRE DE SERVICE':'FICHE DE MONTAGE';
             document.getElementById('f_date').value = formatDateISO(new Date());
             document.getElementById('f_status').innerHTML = STATUS_OPTIONS[type].map(o=>'<option value="'+o+'">'+o+'</option>').join('');
@@ -354,6 +385,7 @@
             document.getElementById('f_name').value   = t.name||t.client||'';
             document.getElementById('f_date').value   = formatDateISO(t.date);
             document.getElementById('f_status').value = t.status||'';
+            setPriority(t.priority);
             document.getElementById('f_comment').value= t.notes||t.comment||'';
             if (type==='Servicing') {
                 document.getElementById('f_servModel').value = t.details||t.model||'';
@@ -382,6 +414,7 @@
                 notes:   document.getElementById('f_comment').value,
                 servType:type==='Servicing'?document.getElementById('f_servType').value:'',
                 bikes:   type==='Servicing'?document.getElementById('f_servType').value:document.getElementById('f_model').value,
+                priority: document.getElementById('f_priority').value || 'Moyenne',
                 updatedAt: new Date().toISOString()
             };
             try {
